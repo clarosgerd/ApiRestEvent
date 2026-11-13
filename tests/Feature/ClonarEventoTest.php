@@ -202,4 +202,23 @@ class ClonarEventoTest extends TestCase
         $this->assertFalse((bool) $promoClon->usado);
         $this->assertNull($promoClon->registration_id);
     }
+
+    public function test_promo_code_original_cerca_del_limite_de_columna_no_desborda_al_clonar(): void
+    {
+        // Bug real (13/11/2026): promo_code es varchar(30); un código original
+        // de 29 caracteres + sufijo "-XXXX" (5) desbordaba la columna y
+        // tiraba abajo el insert completo (1406 Data too long), rompiendo el
+        // clonado de todo el evento.
+        $original = $this->eventoCompleto();
+        PromoCode::where('event_id', $original->id)->delete();
+        PromoCode::factory()->create([
+            'event_id' => $original->id,
+            'promo_code' => str_repeat('A', 29),
+        ]);
+
+        $clon = app(ClonarEventoAction::class)->handle($original, 'Clon de prueba');
+
+        $promoClon = PromoCode::where('event_id', $clon->id)->firstOrFail();
+        $this->assertLessThanOrEqual(30, strlen($promoClon->promo_code));
+    }
 }

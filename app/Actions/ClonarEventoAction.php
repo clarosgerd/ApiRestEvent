@@ -304,10 +304,20 @@ class ClonarEventoAction
         }
     }
 
+    /**
+     * Fix real (13/11/2026) — `promo_code` es `varchar(30)` (ver migración
+     * create_promo_codes_table) y el sufijo agrega 5 caracteres ("-XXXX");
+     * sin recortar la base, un código original ya cerca de los 30
+     * caracteres desbordaba la columna y MySQL en modo estricto rechazaba
+     * el insert completo (1406 Data too long), rompiendo el clonado de
+     * TODO el evento. Se recorta la base a 25 para que nunca supere los 30.
+     */
     private function generarCodigoUnico(string $codigoOriginal): string
     {
+        $base = Str::substr($codigoOriginal, 0, 25);
+
         do {
-            $candidato = $codigoOriginal . '-' . Str::upper(Str::random(4));
+            $candidato = $base . '-' . Str::upper(Str::random(4));
         } while (PromoCode::where('promo_code', $candidato)->exists());
 
         return $candidato;
