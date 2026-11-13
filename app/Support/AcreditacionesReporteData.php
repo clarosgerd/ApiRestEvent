@@ -2,8 +2,10 @@
 
 namespace App\Support;
 
+use App\Models\AdminAuditLog;
 use App\Models\Evento;
 use App\Models\Participante;
+use App\Models\ParticipanteTallerSesion;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -26,7 +28,14 @@ class AcreditacionesReporteData
     {
         $participantes = Participante::query()
             ->whereHas('registration', fn (Builder $q) => $q->where('evento_id', $evento->id))
-            ->with('registration:id,referencia,pago_status')
+            ->with([
+                'registration:id,referencia,pago_status',
+                // Título del taller/sesión inscrito para el CSV de acreditados
+                // (13/11/2026) — pedido del usuario: en la descarga se ve qué
+                // taller o sesión tiene cada acreditado.
+                'talleresSesiones.taller',
+                'talleresSesiones.sesionCongreso',
+            ])
             ->get();
 
         // Acreditables = solo pagados (mismo gate server-side que aplica
@@ -37,12 +46,18 @@ class AcreditacionesReporteData
         $pagados = $participantes->filter(fn (Participante $p) => $p->registration->pago_status === 'paid');
         $acreditados = $pagados->filter(fn (Participante $p) => $p->checked_in_at !== null);
 
+        $nombresCategorias = $evento->categories()->pluck('name', 'id');
+
         return [
             'totales'            => self::totales($pagados, $acreditados, $participantes->count()),
             'porCategoria'       => self::porCategoria($pagados, $acreditados),
-            'nombresCategorias'  => $evento->categories()->pluck('name', 'id'),
+            'nombresCategorias'  => $nombresCategorias,
             'porHora'            => self::porHora($acreditados),
             'recientes'          => self::recientes($acreditados),
+            // Listado COMPLETO de acreditados para el CSV (no limitado a los
+            // 20 de "recientes"), con hora, quién acreditó (admin_audit_logs)
+            // y taller/sesión inscrito.
+            'acreditadosDetalle' => self::acreditadosDetalle($acreditados, $evento->id, $nombresCategorias),
         ];
     }
 
@@ -128,5 +143,75 @@ class AcreditacionesReporteData
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * Listado COMPLETO de acreditados para el CSV (13/11/2026, pedido del
+     * usuario): hora de acreditación, quién acreditó (resuelto desde
+     * `admin_audit_logs` — la acción `checkin` la registra
+     * CheckinParticipanteAction con el AdminUser del panel o la Persona de
+     * la app de staff offline), y el título del taller/sesión inscrito.
+     */
+    private static function acreditadosDetalle(Collection $acreditados, int $eventoId, Collection $nombresCategorias): array
+    {
+        // Una entrada por participante (el check-in es idempotente, solo se
+        // audita el primer check-in real) — por eso un keyBy alcanza.
+        $logs = AdminAuditLog::query()
+            ->where('accion', 'checkin')
+            ->where('entidad', 'participante')
+            ->where('evento_id', $eventoId)
+            ->whereIn('entidad_id', $acreditados->pluck('id')->all())
+            ->with(['adminUser', 'personaAutor'])
+            ->orderByDesc('created_at')
+            ->get()
+            ->keyBy('entidad_id');
+
+        return $acreditados
+            ->sortByDesc(fn (Participante $p) => $p->checked_in_at->getTimestamp())
+            ->map(fn (Participante $p) => [
+                'participanteId' => $p->id,
+                'nombre'         => $p->nombre,
+                'apellido'       => $p->apellido,
+                'categoria'      => $nombresCategorias[$p->categoria] ?? $p->categoria,
+                'referencia'     => $p->registration->referencia,
+                'checkedInAt'    => $p->checked_in_at->toIso8601String(),
+                'acreditadoPor'  => self::nombreAcreditador($logs->get($p->id)),
+                'inscripciones'  => self::titulosInscripcion($p),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /** Nombre del actor del check-in: AdminUser (panel) o Persona (app staff). */
+    private static function nombreAcreditador(?AdminAuditLog $log): string
+    {
+        if (!$log) {
+            return '';
+        }
+
+        if ($log->adminUser) {
+            return trim((string) $log->adminUser->nombre);
+        }
+
+        if ($log->personaAutor) {
+            return trim($log->personaAutor->nombre . ' ' . $log->personaAutor->apellido);
+        }
+
+        return '';
+    }
+
+    /**
+     * Título del taller o sesión de congreso que el participante tenía
+     * inscrito (participante_taller_sesion) — si es una sesión, su
+     * `titulo`; si es un taller sin sesión, su `nombre`. Sin talleres →
+     * cadena vacía.
+     */
+    private static function titulosInscripcion(Participante $p): string
+    {
+        return $p->talleresSesiones
+            ->map(fn (ParticipanteTallerSesion $ts) => $ts->sesionCongreso?->titulo ?: $ts->taller?->nombre)
+            ->filter()
+            ->unique()
+            ->implode('; ');
     }
 }
