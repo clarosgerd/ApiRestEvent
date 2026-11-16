@@ -172,6 +172,7 @@ class AcreditacionesReporteData
                 'participanteId' => $p->id,
                 'nombre'         => $p->nombre,
                 'apellido'       => $p->apellido,
+                'alias'          => $p->alias,
                 'categoria'      => $nombresCategorias[$p->categoria] ?? $p->categoria,
                 'referencia'     => $p->registration->referencia,
                 'checkedInAt'    => $p->checked_in_at->toIso8601String(),
