@@ -12,6 +12,7 @@ use App\Models\Organizador;
 use App\Models\Pais;
 use App\Models\Participante;
 use App\Models\Registration;
+use App\Models\SouvenirParticipante;
 use App\Models\SubtipoEvento;
 use App\Models\TipoEvento;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -280,5 +281,31 @@ class OrganizadorDashboardExportCsvTest extends TestCase
         $nombresEquipos = collect($catalogo['Equipos'])->pluck('name')->all();
         $this->assertEqualsCanonicalizing(['5K', 'General'], $nombresIndividual);
         $this->assertEqualsCanonicalizing(['Relevo', 'General'], $nombresEquipos);
+    }
+
+    /**
+     * Talla de cada souvenir con talla (11/12/2026) — elascenso/delivery
+     * cuenta poleras Y croptops pendientes por talla.
+     */
+    public function test_tallas_souvenirs_trae_la_talla_de_cada_item_que_la_lleva(): void
+    {
+        $evento = $this->crearEvento();
+        $formType = FormType::factory()->create(['event_id' => $evento->id]);
+        $categoria = Category::factory()->create(['event_id' => $evento->id, 'name' => '5K', 'price' => 50]);
+        $p = $this->crearInscripcion($evento, $formType, $categoria);
+        foreach ([['Polera', 'M'], ['Croptop (Solo Damas)', 'S'], ['Medalla', null]] as $i => [$nombre, $talla]) {
+            SouvenirParticipante::create([
+                'participante_id' => $p->id, 'souvenir_id' => 900 + $i,
+                'nombre' => $nombre, 'precio' => 0, 'talla' => $talla,
+            ]);
+        }
+        $sinSouvenirs = $this->crearInscripcion($evento, $formType, $categoria);
+
+        $rows = $this->csv($evento);
+        $idx = array_flip($rows[0]);
+        $porDocumento = collect(array_slice($rows, 1))->keyBy(fn ($r) => $r[$idx['Documento']]);
+
+        $this->assertSame('Polera: M, Croptop (Solo Damas): S', $porDocumento['DNI ' . $p->numero_documento][$idx['TallasSouvenirs']]);
+        $this->assertSame('', $porDocumento['DNI ' . $sinSouvenirs->numero_documento][$idx['TallasSouvenirs']]);
     }
 }
