@@ -341,6 +341,15 @@ class OrganizadorDashboardController extends Controller
                 // CatalogoCategorias solo se llena en la PRIMERA fila (igual
                 // que UsaNumeracion), el resto de filas la deja vacía.
                 'CategoriaId', 'EditarDatosUrl', 'CatalogoCategorias',
+                // Talla de cada souvenir que la lleva (11/12/2026) — pedido
+                // del usuario: 'Talla/Polera' solo trae la del souvenir
+                // es_polera, y elascenso/delivery necesita también la del
+                // croptop (y cualquier otro ítem con talla) para contar
+                // cuántos faltan entregar por talla. Formato
+                // "Nombre: Talla, Nombre: Talla", mismo separador ", " que
+                // la columna 'Souvenirs'. Va al final para no correr las
+                // columnas que ya consumen otros.
+                'TallasSouvenirs',
             ]);
             $primeraFila = true;
             foreach ($participantes as $p) {
@@ -439,6 +448,10 @@ class OrganizadorDashboardController extends Controller
                         'documento' => $p->numero_documento,
                     ]),
                     $primeraFila ? $catalogoCategoriasJson : '',
+                    $p->souvenirParticipante
+                        ->filter(fn ($sp) => filled($sp->talla))
+                        ->map(fn ($sp) => $sp->nombre . ': ' . $sp->talla)
+                        ->implode(', '),
                 ]);
                 $primeraFila = false;
             }
