@@ -4,6 +4,7 @@ use App\Http\Middleware\NormalizeAuthTokenHeader;
 use App\Http\Middleware\RequiresExternalQrLookupSecret;
 use App\Http\Middleware\RequiresExternalSyncSecret;
 use App\Http\Middleware\RequiresInternalSecret;
+use App\Http\Middleware\RequiresPaymentSecret;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -34,6 +35,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'internal.secret' => RequiresInternalSecret::class,
             'external.sync.secret' => RequiresExternalSyncSecret::class,
             'external.qrlookup.secret' => RequiresExternalQrLookupSecret::class,
+            // Rutas que confirman pagos (26/12/2026), ver RequiresPaymentSecret.
+            'pagos.secreto' => RequiresPaymentSecret::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
