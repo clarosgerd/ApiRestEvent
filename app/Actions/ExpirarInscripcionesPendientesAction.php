@@ -3,7 +3,6 @@
 namespace App\Actions;
 
 use App\Models\Registration;
-use App\Services\RegistrationService;
 
 /**
  * Cancela inscripciones `pending` cuyo `form_types.tiempo_expiracion_min`
@@ -38,11 +37,15 @@ use App\Services\RegistrationService;
  * ciclo entero — sigue cubierto por `notificaciones:revertir-cupo`
  * (recordatorio 15 días + gracia), que es el ciclo pensado para este
  * método desde el principio.
+ *
+ * Pagos tardíos (27/12/2026) — antes de cancelar le pregunta a la pasarela
+ * si se pagó (VencerInscripcionAction): si sí, la confirma; si no se pudo
+ * saber, espera hasta 24 h. Ver PLAN-PAGOS-TARDIOS-19122026.md §3.
  */
 class ExpirarInscripcionesPendientesAction
 {
     public function __construct(
-        private readonly RegistrationService $registrationService,
+        private readonly VencerInscripcionAction $vencer,
     ) {
     }
 
@@ -71,8 +74,9 @@ class ExpirarInscripcionesPendientesAction
                     $vence = $registration->created_at->copy()->addMinutes($minutos);
 
                     if (now()->greaterThanOrEqualTo($vence)) {
-                        $this->registrationService->updatePaymentStatus($registration->referencia, 'cancelled');
-                        $expiradas++;
+                        if ($this->vencer->handle($registration, $vence) === VencerInscripcionAction::CANCELADA) {
+                            $expiradas++;
+                        }
                     }
                 }
             });

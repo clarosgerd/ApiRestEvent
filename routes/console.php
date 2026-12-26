@@ -45,7 +45,7 @@ Schedule::command('lista-espera:promover')->daily()->appendOutputTo($schedulerLo
 // (tiempo_expiracion_min, ej. 30 min para completar un pago QR), sin el
 // cual un pending de un evento lejano podía "secuestrar" cupo por meses.
 // Cada 5 min, no diario — el plazo típico se mide en minutos.
-Schedule::command('notificaciones:expirar-pendientes')->everyFiveMinutes()->appendOutputTo($schedulerLog);
+Schedule::command('notificaciones:expirar-pendientes')->everyFiveMinutes()->withoutOverlapping()->appendOutputTo($schedulerLog);
 
 // Cobro real por SIP del monto adicional (26/08/2026) — ver
 // PLAN-COBRO-SIP-ADICIONAL-26082026.md. Mismo criterio de cadencia que el
@@ -87,6 +87,9 @@ Schedule::command('notificaciones:pago-confirmado-faltante')->daily()->appendOut
 // completa de arriba se mantiene.
 Schedule::command('pagos:recuperar-sin-participante')->everyFiveMinutes()->withoutOverlapping()->appendOutputTo($schedulerLog);
 Schedule::command('notificaciones:pago-confirmado-faltante', ['--dias' => 2])->everyFiveMinutes()->withoutOverlapping()->appendOutputTo($schedulerLog);
+// Cada hora: pregunta a la pasarela por las canceladas de los últimos 7 días
+// y recupera las que sí se pagaron (aviso de la pasarela que nunca llegó).
+Schedule::command('pagos:conciliar-canceladas')->hourly()->withoutOverlapping()->appendOutputTo($schedulerLog);
 
 // ── SmartStand (25/09/2026, ampliado 29/09/2026) — reconciliación de expositores ──
 // Dos casos: (1) inscripciones pagadas cuya cuenta nunca se creó — el alta
