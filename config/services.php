@@ -70,11 +70,22 @@ return [
         'secret' => env('INTERNAL_API_SECRET'),
     ],
 
+    // Pagos tardíos (27/12/2026): URL completa de api/interno_estado_pago.php
+    // en `event`, para preguntar a la pasarela antes de vencer una
+    // inscripción. Vacía = se vence sin preguntar, como antes. Ver
+    // EstadoPasarelaService.
+    'event_internal' => [
+        'url' => env('EVENT_INTERNAL_URL'),
+    ],
+
     // Rutas que confirman pagos (26/12/2026) — ver RequiresPaymentSecret.
     // Usan el mismo secreto de arriba; esto solo decide si se rechaza a
     // quien no lo manda (true) o solo se registra (false, valor inicial).
     'pagos' => [
         'exigir_secreto' => (bool) env('PAGOS_EXIGIR_SECRETO', false),
+        // Pagos tardíos (27/12/2026): copia de cada aviso al equipo, además
+        // del organizador. Ver RecuperarPagoTardioAction.
+        'aviso_correo' => env('PAGOS_AVISO_CORREO'),
     ],
 
     // Sync de congresos externos (07/09/2026) — secreto DISTINTO del de

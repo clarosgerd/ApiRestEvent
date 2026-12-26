@@ -19,6 +19,10 @@ use Tests\TestCase;
  * revertido + Participante purgado) terminaba marcando 'paid' una
  * inscripción sin ningún participante. Ver el fix en
  * RegistrationService::updatePaymentStatus().
+ *
+ * Desde los pagos tardíos (27/12/2026) estos casos son los SIN copia del
+ * participante (cancelados antes de que existiera): siguen sin revivir. Con
+ * copia sí se recuperan: ver RecuperarPagoTardioTest.
  */
 class PagoTardioSobreInscripcionCanceladaTest extends TestCase
 {

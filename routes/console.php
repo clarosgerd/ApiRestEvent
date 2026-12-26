@@ -80,6 +80,14 @@ Schedule::command('notificaciones:recordatorio-saldo-pendiente')->daily()->appen
 // pendiente); idempotente, correrlo de más nunca duplica nada.
 Schedule::command('notificaciones:pago-confirmado-faltante')->daily()->appendOutputTo($schedulerLog);
 
+// ── Pagos tardíos (27/12/2026) — PLAN-PAGOS-TARDIOS-19122026.md §2 ─────
+// Cada 5 minutos: primero devuelve el corredor a las `paid` sin participante
+// (UPDATE externo sobre una inscripción ya vencida, caso Navirun), después
+// manda el comprobante que falte de los últimos 2 días. La corrida diaria
+// completa de arriba se mantiene.
+Schedule::command('pagos:recuperar-sin-participante')->everyFiveMinutes()->withoutOverlapping()->appendOutputTo($schedulerLog);
+Schedule::command('notificaciones:pago-confirmado-faltante', ['--dias' => 2])->everyFiveMinutes()->withoutOverlapping()->appendOutputTo($schedulerLog);
+
 // ── SmartStand (25/09/2026, ampliado 29/09/2026) — reconciliación de expositores ──
 // Dos casos: (1) inscripciones pagadas cuya cuenta nunca se creó — el alta
 // automática entera puede fallar (ej. bug real en UAT: un archivo faltante
