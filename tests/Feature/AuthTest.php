@@ -72,11 +72,33 @@ class AuthTest extends TestCase
         $this->postJson('/api/v1/persona/register', [])
             ->assertUnprocessable()
             ->assertJsonValidationErrors([
-                'nombre', 'email', 'apellido', 'alias',
+                'nombre', 'email', 'apellido',
                 'sexo', 'tipo_documento', 'numero_documento',
-                'fecha_nacimiento', 'correo', 'direccion',
-                'ciudad', 'password',
+                'fecha_nacimiento', 'correo', 'password',
             ]);
+    }
+
+    /**
+     * Alias/Dirección/Ciudad opcionales en el alta de cuenta (01/09/2026) —
+     * bug real reportado por el usuario: un form_type que oculta estos
+     * campos (campos_ocultos) hacía que autoRegisterPersona() (alta
+     * automática de cuenta al confirmar la primera inscripción sin login
+     * previo, ver elascenso/event/index.php) rechazara con "El alias es
+     * obligatorio." + 2 más, pese a que el campo ya no estaba en el
+     * formulario. Esta clase se había quedado afuera del cambio del
+     * 31/08/2026 que ya hizo estos mismos campos opcionales en
+     * StorePersonaRequest/UpdatePersonaRequest (CRUD admin) y en las
+     * requests de inscripción.
+     */
+    public function test_register_no_rechaza_alias_direccion_ni_ciudad_vacios(): void
+    {
+        $payload = $this->validPayload;
+        $payload['alias'] = '';
+        $payload['direccion'] = '';
+        $payload['ciudad'] = '';
+
+        $this->postJson('/api/v1/persona/register', $payload)
+            ->assertCreated();
     }
 
     public function test_register_rejects_invalid_email_format(): void
@@ -196,10 +218,19 @@ class AuthTest extends TestCase
     // ==========================================
     // 1.4 LISTAR / VER PERSONAS
     // ==========================================
+    // Actualizado 21/08/2026: /persona (index/show/store/update/destroy)
+    // pasó a ser un CRUD solo para admins (ver PersonaController::
+    // assertIsSuperAdmin() y tests/Feature/PersonaCrudTest.php) — antes
+    // cualquier Persona autenticada podía listar/ver los datos de
+    // cualquier otra, sin scoping de rol. Estos 3 tests documentaban ese
+    // comportamiento viejo; ahora usan un AdminUser super_admin, que es
+    // quien de verdad puede usar el endpoint.
 
     public function test_list_personas_returns_paginated_results(): void
     {
         Persona::factory()->count(3)->create();
+        $admin = $this->actingAsAdmin();
+        $admin->update(['rol' => 'super_admin']);
 
         $this->getJson('/api/v1/persona')
             ->assertOk()
@@ -210,6 +241,8 @@ class AuthTest extends TestCase
     public function test_show_persona_by_id_returns_data(): void
     {
         $persona = Persona::factory()->create(['nombre' => 'Maria']);
+        $admin = $this->actingAsAdmin();
+        $admin->update(['rol' => 'super_admin']);
 
         $this->getJson('/api/v1/persona/' . $persona->id)
             ->assertOk()
@@ -219,6 +252,9 @@ class AuthTest extends TestCase
 
     public function test_show_persona_returns_404_for_nonexistent(): void
     {
+        $admin = $this->actingAsAdmin();
+        $admin->update(['rol' => 'super_admin']);
+
         $this->getJson('/api/v1/persona/99999')
             ->assertNotFound();
     }

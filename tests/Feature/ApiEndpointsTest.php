@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Category;
 use App\Models\Evento;
+use App\Models\FormType;
 use App\Models\Persona;
 use App\Models\Registration;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -38,6 +40,7 @@ class ApiEndpointsTest extends TestCase
     public function test_persona_register_login_list_and_show_endpoints_work(): void
     {
         $email = 'juan.' . Str::random(6) . '@example.com';
+        $this->actingAsPersona();
 
         $this->postJson('/api/v1/persona/register', [
             'nombre' => 'Juan',
@@ -67,6 +70,15 @@ class ApiEndpointsTest extends TestCase
             ->assertJsonPath('success', true)
             ->assertJsonStructure(['success', 'message', 'data' => ['persona', 'token']]);
 
+        // list/show de /persona pasó a ser admin-only (21/08/2026, ver
+        // PersonaController::assertIsSuperAdmin() y PersonaCrudTest) —
+        // antes la misma Persona recién registrada podía listar/ver a
+        // cualquier otra, sin scoping de rol. Se cambia de actor acá
+        // mismo (actingAsAdmin() reemplaza el header Authorization) para
+        // no perder la continuidad del flujo register→login→consulta.
+        $admin = $this->actingAsAdmin();
+        $admin->update(['rol' => 'super_admin']);
+
         $this->getJson('/api/v1/persona')
             ->assertOk()
             ->assertJsonPath('success', true)
@@ -87,12 +99,19 @@ class ApiEndpointsTest extends TestCase
 
     public function test_registrations_endpoints_work(): void
     {
+        $this->actingAsPersona();
         $event = Evento::factory()->create();
+        // requiere_categoria pinneado a true (FormTypeFactory lo
+        // randomiza con faker->boolean()) — ver
+        // PRD-precios-periodos-fechas.md sección 0.
+        $formType = FormType::factory()->create(['event_id' => $event->id, 'requiere_categoria' => true]);
+        $categoria = Category::factory()->create(['event_id' => $event->id, 'price' => 100]);
 
         $payload = [[
             'referencia' => 'REF-' . Str::random(6),
             'fecha' => now()->toDateTimeString(),
             'evento_id' => $event->id,
+            'form_types_id' => $formType->id,
             'evento_nombre' => $event->nombre,
             'tipo_pago' => 'QR',
             'pago_status' => 'pending',
@@ -100,9 +119,11 @@ class ApiEndpointsTest extends TestCase
                 'inscripcion' => 100,
                 'donacion' => 0,
                 'souvenirs' => 0,
-                'fee' => 0,
+                // fee_pct default del evento es 0.05 — ver
+                // CrearInscripcionAction::validateFeePct().
+                'fee' => 5,
                 'descuento' => 0,
-                'grand_total' => 100,
+                'grand_total' => 105,
             ],
             'participantes' => [[
                 'nombre' => 'Ana',
@@ -123,7 +144,7 @@ class ApiEndpointsTest extends TestCase
                 'direccion' => 'Av. Siempre Viva 123',
                 'ciudad' => 'Montevideo',
                 'telefono' => '22001122',
-                'categoria' => 1,
+                'categoria' => $categoria->id,
                 'precioCategoria' => 100,
                 'donacion' => 0,
                 'promoDescuento' => 0,

@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\FormType;
+use App\Models\FormularioCampos;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -57,13 +58,31 @@ class FormTypeFactory extends Factory
             'requiere_distancia' => $this->faker->boolean(),
             'hasshirt' => $this->faker->boolean(),
             'permite_inscripcion_grupal' => $this->faker->boolean(),
-            'max_integrantes_grupo' => $this->faker->numberBetween(1, 60),
-            'permite_inscripcion_tercero' => $this->faker->boolean(),
+            'max_integrantes_grupo' => $this->faker->numberBetween(5, 20),
+            'descuento_registrante_pct' => 0.10,
+            'hasQuestion' => $this->faker->boolean(),
             'costo_edicion' => $this->faker->randomFloat(2, 0, 100),
             'tiempo_expiracion_min' => $this->faker->numberBetween(1, 60),
             'texto_boton' => $this->faker->word(),
             'color' => $this->faker->hexColor(),
-             'activo' => $this->faker->boolean(),
+            // Kit/tallas/stock (11/08/2026) — antes `activo` no lo leía
+            // nada al aceptar una inscripción nueva (ver "Hallazgo
+            // adicional" en PRD-kit-tallas-stock-lista-espera.md), así
+            // que un booleano al azar acá era inofensivo. Ahora
+            // CrearInscripcionAction rechaza la inscripción si
+            // `activo=false` — un form_type de fábrica "recién creado,
+            // con cupo" debe arrancar activo por default; los tests que
+            // quieran probar el caso "cupo lleno" lo desactivan
+            // explícito con ->create(['activo' => false]).
+             'activo' => true,
         ];
+    }
+
+    public function hasFormularioCampos(int $count = 3): static
+    {
+        return $this->has(
+            FormularioCampos::factory()->hasQuestionOptions(3)->count($count),
+            'formularioCampos'
+        );
     }
 }

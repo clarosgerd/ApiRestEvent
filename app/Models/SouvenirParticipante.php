@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use app\Models\Participante;
+use App\Models\Participante;
 
 class SouvenirParticipante extends Model
 {
@@ -17,7 +17,9 @@ class SouvenirParticipante extends Model
         'participante_id',
         'souvenir_id',
         'nombre',
-        'precio'
+        'precio',
+        'talla',
+        'sexo',
     ];
 
     protected $casts = [

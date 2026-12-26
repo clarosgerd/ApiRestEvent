@@ -47,6 +47,19 @@ return [
         'driver' => 'sanctum',
         'provider' => 'personas',
     ],
+    'clubes' => [
+        'driver' => 'sanctum',
+        'provider' => 'clubes',
+    ],
+    // SmartStand (25/09/2026) — empresas expositoras, mismo molde que clubes.
+    'expositores' => [
+        'driver' => 'sanctum',
+        'provider' => 'expositores',
+    ],
+    'admins' => [
+        'driver' => 'sanctum',
+        'provider' => 'admins',
+    ],
     ],
 
     /*
@@ -80,6 +93,18 @@ return [
         'personas' => [
             'driver' => 'eloquent',
             'model' => App\Models\Persona::class, // Verifica que tu namespace sea correcto
+        ],
+        'clubes' => [
+            'driver' => 'eloquent',
+            'model' => App\Models\Club::class,
+        ],
+        'expositores' => [
+            'driver' => 'eloquent',
+            'model' => App\Models\EmpresaExpositora::class,
+        ],
+        'admins' => [
+            'driver' => 'eloquent',
+            'model' => App\Models\AdminUser::class,
         ],
     ],
 
