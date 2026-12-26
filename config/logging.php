@@ -73,6 +73,16 @@ return [
             'replace_placeholders' => true,
         ],
 
+        // Confirmaciones de pago sin secreto (26/12/2026) — ver
+        // RequiresPaymentSecret. Archivo propio para bajarlo por File Manager.
+        'pagos' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/pagos.log'),
+            'level' => 'info',
+            'days' => 60,
+            'replace_placeholders' => true,
+        ],
+
         'slack' => [
             'driver' => 'slack',
             'url' => env('LOG_SLACK_WEBHOOK_URL'),

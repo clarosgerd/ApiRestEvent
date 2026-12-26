@@ -552,7 +552,10 @@ Route::group(['prefix' => 'v1','namespace' => 'App\Http\Controllers'], function 
     // si no Laravel matchea "by-pay-order" como si fuera un {reference}.
     Route::get('/registrations/by-pay-order/{payOrderNumber}',[RegistrationController::class, 'findByPayOrder']);
     Route::get('/registrations/{reference}',[RegistrationController::class, 'show']);
-    Route::patch('/registrations/{reference}/payment',[RegistrationController::class, 'updatePayment']);
+    // Las 3 rutas que confirman pagos llevan 'pagos.secreto' (26/12/2026):
+    // las llama elascenso/event con X-Internal-Secret. Ver
+    // RequiresPaymentSecret y PAGOS_EXIGIR_SECRETO.
+    Route::patch('/registrations/{reference}/payment',[RegistrationController::class, 'updatePayment'])->middleware('pagos.secreto');
     Route::delete('/registrations/{reference}',[RegistrationController::class, 'destroy'])->middleware('auth:sanctum');
     Route::put('/registrations/{reference}',[RegistrationController::class, 'update']);
     Route::patch('/registrations/{reference}/update-paid',[RegistrationController::class, 'updatePaid']);
@@ -574,7 +577,7 @@ Route::group(['prefix' => 'v1','namespace' => 'App\Http\Controllers'], function 
     Route::patch('/pagos-saldo/{referenciaSaldo}/pay-order', [PagoSaldoController::class, 'guardarPayOrderNumber']);
     Route::get('/pagos-saldo/by-pay-order/{payOrderNumber}', [PagoSaldoController::class, 'findByPayOrder']);
     Route::get('/pagos-saldo/{referenciaSaldo}', [PagoSaldoController::class, 'show']);
-    Route::patch('/pagos-saldo/{referenciaSaldo}/confirmar', [PagoSaldoController::class, 'confirmar']);
+    Route::patch('/pagos-saldo/{referenciaSaldo}/confirmar', [PagoSaldoController::class, 'confirmar'])->middleware('pagos.secreto');
     // Cobro adicional real por Multipago (10/09/2026) — pay-order (PATCH,
     // mismo molde que /qr de arriba) y by-pay-order (GET) deben ir ANTES
     // de la ruta comodín /pagos-adicionales/{referenciaAdicional} de abajo,
@@ -583,7 +586,7 @@ Route::group(['prefix' => 'v1','namespace' => 'App\Http\Controllers'], function 
     Route::patch('/pagos-adicionales/{referenciaAdicional}/pay-order', [PagoAdicionalController::class, 'guardarPayOrderNumber']);
     Route::get('/pagos-adicionales/by-pay-order/{payOrderNumber}', [PagoAdicionalController::class, 'findByPayOrder']);
     Route::get('/pagos-adicionales/{referenciaAdicional}', [PagoAdicionalController::class, 'show']);
-    Route::patch('/pagos-adicionales/{referenciaAdicional}/confirmar', [PagoAdicionalController::class, 'confirmar']);
+    Route::patch('/pagos-adicionales/{referenciaAdicional}/confirmar', [PagoAdicionalController::class, 'confirmar'])->middleware('pagos.secreto');
 
     Route::get('/registrations/{reference}/generarToken',[RegistrationController::class, 'generarToken']);
     Route::get('/registrations/{reference}/estadoTransaccion',[RegistrationController::class, 'estadoTransaccion']);
