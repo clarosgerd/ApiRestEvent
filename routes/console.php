@@ -58,6 +58,11 @@ Schedule::command('notificaciones:expirar-pagos-adicionales')->everyFiveMinutes(
 // minutos, no en días).
 Schedule::command('notificaciones:expirar-pagos-saldo')->everyFiveMinutes()->appendOutputTo($schedulerLog);
 
+// Pagos tardíos (27/12/2026) — ver PLAN-PAGOS-TARDIOS-19122026.md §1. La
+// cuenta Persona de una inscripción cancelada se borra a los 7 días, no al
+// cancelar, para que un pago que llega tarde todavía la encuentre.
+Schedule::command('personas:purgar-canceladas')->daily()->withoutOverlapping()->appendOutputTo($schedulerLog);
+
 // ── Recordatorio de KIT para pagados (§4 fase 5) ────────────────────────
 Schedule::command('notificaciones:recordatorio-kit')->daily()->appendOutputTo($schedulerLog);
 

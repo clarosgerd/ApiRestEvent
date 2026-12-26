@@ -4,8 +4,8 @@ namespace App\Actions;
 
 use App\Models\Evento;
 use App\Models\Participante;
-use App\Models\Persona;
 use App\Models\Registration;
+use App\Support\RespaldoParticipantes;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -36,9 +36,21 @@ use Illuminate\Support\Facades\Log;
  * No retroactivo — solo aplica hacia adelante desde que se activa el
  * flag, nunca sobre datos históricos ya pending/cancelled (decisión
  * explícita del usuario).
+ *
+ * Pagos tardíos (27/12/2026) — ver PLAN-PAGOS-TARDIOS-19122026.md §1. Dos
+ * cambios: (1) antes de borrar se guarda una copia de los participantes en
+ * `registrations.participantes_respaldo` (RespaldoParticipantes), en la
+ * misma transacción — si la copia falla, no se borra nada; así un pago que
+ * llega tarde puede restaurar al corredor. (2) La cuenta `Persona` ya no se
+ * borra acá: la borra a los 7 días PurgarPersonasCanceladasAction (comando
+ * diario personas:purgar-canceladas), con la misma regla de abajo.
  */
 class PurgarDatosPersonaCanceladaAction
 {
+    public function __construct(private readonly RespaldoParticipantes $respaldo)
+    {
+    }
+
     public function handle(Registration $registration): void
     {
         $evento = Evento::find($registration->evento_id);
@@ -48,64 +60,31 @@ class PurgarDatosPersonaCanceladaAction
             return;
         }
 
-        $identidadesBorradas = [];
+        // Seguridad: un participante con un resultado real cargado (ej.
+        // sincronizado desde ChronoTrack) no se toca — sería borrar un dato
+        // de carrera legítimo, no solo datos de una inscripción que nunca se
+        // completó.
+        $aBorrar = $registration->participants()->with('resultado')->get()
+            ->filter(fn (Participante $participante) => !$participante->resultado)
+            ->values();
 
-        DB::transaction(function () use ($registration, &$identidadesBorradas) {
-            foreach ($registration->participants as $participante) {
-                // Seguridad: un participante con un resultado real cargado
-                // (ej. sincronizado desde ChronoTrack) no se toca — sería
-                // borrar un dato de carrera legítimo, no solo datos de una
-                // inscripción que nunca se completó.
-                if ($participante->resultado) {
-                    continue;
-                }
+        if ($aBorrar->isEmpty()) {
+            return;
+        }
 
-                $identidadesBorradas[] = [
-                    'documento' => $participante->numero_documento,
-                    'correo'    => $participante->correo,
-                ];
+        DB::transaction(function () use ($registration, $aBorrar) {
+            $this->respaldo->guardar($registration, $aBorrar->pluck('id')->map(fn ($id) => (int) $id)->all());
 
-                // Las 4 tablas hijas (contacto de emergencia, souvenirs,
-                // talleres, answers) y la pivot de staff/ponente ya tienen
-                // cascadeOnDelete() a nivel de BD (confirmado en sus
-                // migraciones) — borrar el participante alcanza, mismo
-                // criterio que ya usa ActualizarInscripcionPagadaAction
-                // (`$registration->participants()->delete()`).
-                $participante->delete();
-            }
-
-            foreach ($identidadesBorradas as $id) {
-                if (empty($id['documento']) && empty($id['correo'])) {
-                    continue;
-                }
-
-                // Vigente = tiene otra inscripción (en cualquier evento,
-                // no solo este) que no sea cancelled/failed — mismo
-                // criterio que FormType::inscritosVigentes().
-                $tieneOtraValida = Participante::where(function ($q) use ($id) {
-                        $q->where('numero_documento', $id['documento'])
-                          ->orWhere('correo', $id['correo']);
-                    })
-                    ->whereHas('registration', fn ($q) => $q->whereNotIn('pago_status', ['cancelled', 'failed']))
-                    ->exists();
-
-                if ($tieneOtraValida) {
-                    continue;
-                }
-
-                Persona::where('numero_documento', $id['documento'])
-                    ->orWhere('email', $id['correo'])
-                    ->first()
-                    ?->delete();
-            }
+            // Las tablas hijas tienen cascadeOnDelete() a nivel de BD — borrar
+            // el participante alcanza (ya quedaron en la copia).
+            Participante::whereKey($aBorrar->pluck('id'))->delete();
         });
 
-        if (!empty($identidadesBorradas)) {
-            Log::info('purgar-datos-persona-cancelada', [
-                'referencia' => $registration->referencia,
-                'evento_id'  => $registration->evento_id,
-                'participantes_purgados' => count($identidadesBorradas),
-            ]);
-        }
+        Log::info('purgar-datos-persona-cancelada', [
+            'referencia' => $registration->referencia,
+            'evento_id'  => $registration->evento_id,
+            'participantes_purgados' => $aBorrar->count(),
+            'con_copia' => true,
+        ]);
     }
 }

@@ -83,9 +83,24 @@ class PurgarDatosPersonaCanceladaTest extends TestCase
         app(RegistrationService::class)->updatePaymentStatus($registration->referencia, 'cancelled');
 
         $this->assertDatabaseMissing('participantes', ['id' => $participante->id]);
-        $this->assertDatabaseMissing('personas', ['numero_documento' => $documento]);
         $this->assertDatabaseMissing('contacto_emergencia_participantes', ['participante_id' => $participante->id]);
         $this->assertDatabaseMissing('souvenir_participantes', ['participante_id' => $participante->id]);
+
+        // Pagos tardíos (27/12/2026): queda la copia, y la cuenta Persona
+        // se borra recién a los 7 días (personas:purgar-canceladas).
+        $copia = $registration->fresh()->participantes_respaldo;
+        $this->assertSame($participante->id, $copia['participantes'][0]['id']);
+        $this->assertCount(1, $copia['hijas']['contacto_emergencia_participantes']);
+        $this->assertDatabaseHas('personas', ['numero_documento' => $documento]);
+
+        $this->travel(6)->days();
+        $this->artisan('personas:purgar-canceladas')->assertSuccessful();
+        $this->assertDatabaseHas('personas', ['numero_documento' => $documento]);
+
+        $this->travel(2)->days();
+        $this->artisan('personas:purgar-canceladas')->assertSuccessful();
+        $this->assertDatabaseMissing('personas', ['numero_documento' => $documento]);
+        $this->assertNotNull($registration->fresh()->personas_purgadas_at);
     }
 
     public function test_flag_apagado_con_otra_inscripcion_vigente_en_otro_evento_conserva_persona(): void
@@ -103,6 +118,8 @@ class PurgarDatosPersonaCanceladaTest extends TestCase
         Persona::factory()->create(['numero_documento' => $documento, 'email' => $correo]);
 
         app(RegistrationService::class)->updatePaymentStatus($registrationCancelada->referencia, 'cancelled');
+        $this->travel(8)->days();
+        $this->artisan('personas:purgar-canceladas')->assertSuccessful();
 
         $this->assertDatabaseMissing('participantes', ['id' => $participanteCancelado->id]);
         $this->assertDatabaseHas('personas', ['numero_documento' => $documento]);
