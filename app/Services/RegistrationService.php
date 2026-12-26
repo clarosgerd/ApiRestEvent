@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Participante;
 use App\Models\FormType;
 use App\Models\Persona;
+use App\Models\PagoTardio;
 use App\Models\PromoCode;
 use App\Models\PromoCodeUsage;
 use App\Models\Souvenir;
@@ -23,6 +24,7 @@ use App\Models\Answer;
 // al escribir tests para agregar talleres a una inscripción pagada.
 use App\Models\Evento;
 use App\Actions\PurgarDatosPersonaCanceladaAction;
+use App\Actions\RecuperarPagoTardioAction;
 use App\Models\SesionCongreso;
 use App\Models\ParticipanteTallerSesion;
 use App\Support\DisponibilidadItemData;
@@ -150,7 +152,18 @@ class RegistrationService
                 'estado_anterior'  => $registration->pago_status,
             ]);
 
-            return $this->loadRelations($registration);
+            // Pagos tardíos (27/12/2026) — ver RecuperarPagoTardioAction y
+            // PLAN-PAGOS-TARDIOS-19122026.md §2. Si el corredor se puede
+            // recuperar (tiene copia o sigue estando, no es una anulada en
+            // Caja ni un pago doble), sigue el camino normal a 'paid' de
+            // abajo: comprobante, seña y aviso. Si no, queda como estaba y
+            // el caso le llega al organizador y al equipo.
+            $caso = app(RecuperarPagoTardioAction::class)->handle($registration, 'webhook');
+            if (!$caso || $caso->resultado !== PagoTardio::RECUPERADO) {
+                return $this->loadRelations($registration);
+            }
+
+            $registration->refresh();
         }
 
         $updates = ['pago_status' => $status];

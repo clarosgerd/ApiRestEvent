@@ -90,7 +90,7 @@ class PurgarDatosPersonaCanceladaRetroactivo extends Command
 
                 $accionPersona = $tieneOtraValida
                     ? 'NO se borra (tiene otra inscripción vigente en otro evento)'
-                    : ($personaExiste ? 'se borra' : 'no existe / ya estaba borrada');
+                    : ($personaExiste ? 'se borra a los 7 días (personas:purgar-canceladas)' : 'no existe / ya estaba borrada');
 
                 $this->line(sprintf(
                     '  %s — %s %s (doc %s): participante se borra | persona: %s',
@@ -114,10 +114,10 @@ class PurgarDatosPersonaCanceladaRetroactivo extends Command
 
         $this->newLine();
         $this->info(sprintf(
-            'Total: %d participante(s), %d cuenta(s) Persona %s.',
+            'Total: %d participante(s) (con copia en la inscripción), %d cuenta(s) Persona %s.',
             $totalParticipantes,
             $totalPersonas,
-            $confirmar ? 'borradas' : 'que se borrarían con --confirmar'
+            $confirmar ? 'que se borrarán a los 7 días' : 'que se borrarían a los 7 días con --confirmar'
         ));
 
         return self::SUCCESS;

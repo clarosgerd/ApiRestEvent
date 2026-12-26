@@ -48,7 +48,17 @@ class Registration extends Model
         'saldo_pendiente' => 'decimal:2',
         'monto_reserva_cobrado' => 'decimal:2',
         'reserva_pagada_at' => 'datetime',
+        // Pagos tardíos (27/12/2026), ver RespaldoParticipantes.
+        'participantes_respaldo' => 'array',
+        'participantes_respaldo_at' => 'datetime',
+        'personas_purgadas_at' => 'datetime',
     ];
+
+    /**
+     * La copia de los participantes borrados (datos personales) nunca sale
+     * en una respuesta de la API. Ver RespaldoParticipantes.
+     */
+    protected $hidden = ['participantes_respaldo'];
 
     public function totals(): HasOne
     {

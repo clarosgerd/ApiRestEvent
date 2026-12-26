@@ -2,8 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Actions\VencerInscripcionAction;
 use App\Models\RegistrationNotification;
-use App\Services\RegistrationService;
 use Illuminate\Console\Command;
 
 class RevertirCupo extends Command
@@ -12,14 +12,14 @@ class RevertirCupo extends Command
 
     protected $description = 'Cancela inscripciones pendientes cuyos días de gracia (tras el 2do aviso de 15 días) ya vencieron.';
 
-    public function handle(RegistrationService $registrationService): int
+    public function handle(VencerInscripcionAction $vencer): int
     {
         $revertidos = 0;
 
         RegistrationNotification::where('tipo', 'recordatorio_15')
             ->where('canal', 'email')
             ->with('registration.evento.organizador')
-            ->chunkById(100, function ($notificaciones) use ($registrationService, &$revertidos) {
+            ->chunkById(100, function ($notificaciones) use ($vencer, &$revertidos) {
                 foreach ($notificaciones as $notificacion) {
                     $registration = $notificacion->registration;
 
@@ -38,8 +38,11 @@ class RevertirCupo extends Command
                     $vence      = $notificacion->enviado_at->copy()->addDays($diasGracia);
 
                     if (now()->greaterThanOrEqualTo($vence)) {
-                        $registrationService->updatePaymentStatus($registration->referencia, 'cancelled');
-                        $revertidos++;
+                        // Pagos tardíos (27/12/2026): antes pregunta a la
+                        // pasarela si se pagó — ver VencerInscripcionAction.
+                        if ($vencer->handle($registration, $vence) === VencerInscripcionAction::CANCELADA) {
+                            $revertidos++;
+                        }
                     }
                 }
             });

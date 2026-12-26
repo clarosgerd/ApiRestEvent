@@ -45,7 +45,7 @@ Schedule::command('lista-espera:promover')->daily()->appendOutputTo($schedulerLo
 // (tiempo_expiracion_min, ej. 30 min para completar un pago QR), sin el
 // cual un pending de un evento lejano podía "secuestrar" cupo por meses.
 // Cada 5 min, no diario — el plazo típico se mide en minutos.
-Schedule::command('notificaciones:expirar-pendientes')->everyFiveMinutes()->appendOutputTo($schedulerLog);
+Schedule::command('notificaciones:expirar-pendientes')->everyFiveMinutes()->withoutOverlapping()->appendOutputTo($schedulerLog);
 
 // Cobro real por SIP del monto adicional (26/08/2026) — ver
 // PLAN-COBRO-SIP-ADICIONAL-26082026.md. Mismo criterio de cadencia que el
@@ -57,6 +57,11 @@ Schedule::command('notificaciones:expirar-pagos-adicionales')->everyFiveMinutes(
 // criterio de cadencia que el de arriba (ventana de 60 min, medida en
 // minutos, no en días).
 Schedule::command('notificaciones:expirar-pagos-saldo')->everyFiveMinutes()->appendOutputTo($schedulerLog);
+
+// Pagos tardíos (27/12/2026) — ver PLAN-PAGOS-TARDIOS-19122026.md §1. La
+// cuenta Persona de una inscripción cancelada se borra a los 7 días, no al
+// cancelar, para que un pago que llega tarde todavía la encuentre.
+Schedule::command('personas:purgar-canceladas')->daily()->withoutOverlapping()->appendOutputTo($schedulerLog);
 
 // ── Recordatorio de KIT para pagados (§4 fase 5) ────────────────────────
 Schedule::command('notificaciones:recordatorio-kit')->daily()->appendOutputTo($schedulerLog);
@@ -74,6 +79,17 @@ Schedule::command('notificaciones:recordatorio-saldo-pendiente')->daily()->appen
 // no un caso aislado. Diario alcanza (no es urgente en minutos como el QR
 // pendiente); idempotente, correrlo de más nunca duplica nada.
 Schedule::command('notificaciones:pago-confirmado-faltante')->daily()->appendOutputTo($schedulerLog);
+
+// ── Pagos tardíos (27/12/2026) — PLAN-PAGOS-TARDIOS-19122026.md §2 ─────
+// Cada 5 minutos: primero devuelve el corredor a las `paid` sin participante
+// (UPDATE externo sobre una inscripción ya vencida, caso Navirun), después
+// manda el comprobante que falte de los últimos 2 días. La corrida diaria
+// completa de arriba se mantiene.
+Schedule::command('pagos:recuperar-sin-participante')->everyFiveMinutes()->withoutOverlapping()->appendOutputTo($schedulerLog);
+Schedule::command('notificaciones:pago-confirmado-faltante', ['--dias' => 2])->everyFiveMinutes()->withoutOverlapping()->appendOutputTo($schedulerLog);
+// Cada hora: pregunta a la pasarela por las canceladas de los últimos 7 días
+// y recupera las que sí se pagaron (aviso de la pasarela que nunca llegó).
+Schedule::command('pagos:conciliar-canceladas')->hourly()->withoutOverlapping()->appendOutputTo($schedulerLog);
 
 // ── SmartStand (25/09/2026, ampliado 29/09/2026) — reconciliación de expositores ──
 // Dos casos: (1) inscripciones pagadas cuya cuenta nunca se creó — el alta
